@@ -4330,7 +4330,7 @@ const App={
     return a;
   },
 
-  beginDictation(lessonCoverage=''){
+  beginDictation(lessonCoverage='',mixChoice){
     // 同步状态不阻塞开始听写；未同步完成时用本地数据即可，后续同步会自动修正
     if(!this.cloudSyncReady){
       App.showToast('同步未完成，使用本地数据开始听写');
@@ -4379,9 +4379,19 @@ const App={
       const totalAvailable=newWordPool.length;
       if(!totalAvailable){App.showToast('所选内容中没有词语');return;}
       const scopeName=scopeNames.length>3?scopeNames.slice(0,3).join('、')+'等':scopeNames.join('、');
+      // 全部模式且词数较多：先问是否混入复习词
+      const scopeTotal=totalAvailable+passedCount;
+      if(this.dailyCount===0&&scopeTotal>20&&mixChoice===undefined){
+        const mixN=this.calculateAllReviewCount(totalAvailable);
+        this.bmOpenModal('是否混入复习词？',
+          `<div style="font-size:15px;line-height:1.6;color:var(--text);">本次「全部」共 <b>${scopeTotal}</b> 个词，其中 <b>${passedCount}</b> 个已过关。是否按 10:3 混入到期复习词（约 ${mixN} 个）？</div>`,
+          [{label:'不混入',kind:'ghost',onClick:()=>this.beginDictation(lessonCoverage,'no')},
+           {label:'混入复习词',kind:'primary',onClick:()=>this.beginDictation(lessonCoverage,'yes')}]);
+        return;
+      }
       // 按10:3比例自动混入复习词
       let autoReviewWords=[];
-      if(newWordPool.length>0){
+      if(newWordPool.length>0&&mixChoice!=='no'){
         const scopeTexts=new Set(newWordPool.map(w=>w.text.toLocaleLowerCase()));
         const reviewCount=this.dailyCount===0?this.calculateAllReviewCount(newWordPool.length):this.calculateReviewCountForTotal(Math.min(this.dailyCount,newWordPool.length));
         autoReviewWords=this.pickReviewWordsExcluding(this.mode,reviewCount,scopeTexts);
@@ -5091,7 +5101,7 @@ const App={
     const btn=document.getElementById('br-select-all-btn');
     if(btn)btn.textContent=(sel.size>0&&sel.size>=pool.length)?'取消全选':'全选';
   },
-  startBankReviewFromModal(){
+  startBankReviewFromModal(mixChoice){
     const mode=this.mode;
     let items;
     if(this._bankReviewMode==='manual'){
@@ -5102,11 +5112,20 @@ const App={
       items=sel.map(k=>byKey[k]).filter(Boolean);
     }else{
       const scored=this._bankReviewScored||[];
-      const total=this._bankReviewCount==='all'?scored.length:Math.min(parseInt(this._bankReviewCount)||10,scored.length);
       if(!scored.length){this.showToast('没有可复习的词语');return;}
+      // 全部模式且词数较多：先问是否混入复习词
+      if(this._bankReviewCount==='all'&&scored.length>20&&mixChoice===undefined){
+        const mixN=this.calculateAllReviewCount(scored.length);
+        this.bmOpenModal('是否混入复习词？',
+          `<div style="font-size:15px;line-height:1.6;color:var(--text);">本次「全部」共 <b>${scored.length}</b> 个词。是否按 10:3 额外混入其他到期复习词（约 ${mixN} 个）？</div>`,
+          [{label:'不混入',kind:'ghost',onClick:()=>this.startBankReviewFromModal('no')},
+           {label:'混入复习词',kind:'primary',onClick:()=>this.startBankReviewFromModal('yes')}]);
+        return;
+      }
+      const total=this._bankReviewCount==='all'?scored.length:Math.min(parseInt(this._bankReviewCount)||10,scored.length);
       // 与听写一致：按 10:3 比例混入复习库到期词（部分模式复习词占总量 3/13；全部模式按已掌握词反推 3/10）
       const reviewCount=this._bankReviewCount==='all'
-        ?this.calculateAllReviewCount(scored.length)
+        ?(mixChoice==='no'?0:this.calculateAllReviewCount(scored.length))
         :this.calculateReviewCountForTotal(total);
       const baseCount=this._bankReviewCount==='all'?scored.length:Math.min(total-reviewCount,scored.length);
       let base=scored.slice(0,baseCount).map(x=>x.w);

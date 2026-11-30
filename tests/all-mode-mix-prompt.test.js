@@ -1,0 +1,143 @@
+// 全部模式询问「是否混入复习词」回归测试
+// 规则：听写/复习的「全部」模式，范围词数 > 20 时先弹窗询问；不混入则只出范围内词，混入则按 10:3 追加到期复习词
+const fs=require('fs'),path=require('path'),assert=require('assert');
+const html=fs.readFileSync(path.join(__dirname,'..','dictation-app.html'),'utf8');
+const m=html.match(/<script>([\s\S]*?)<\/script>/);
+if(!m)throw new Error('script block not found');
+
+const els={};
+function mkClassList(){
+  let s=new Set();
+  return {add(c){s.add(c);},remove(c){s.delete(c);},contains(c){return s.has(c);},
+    toggle(c,on){if(on===undefined){s.has(c)?s.delete(c):s.add(c);}else if(on){s.add(c);}else{s.delete(c);}},
+    _sync(cls){s=new Set(String(cls||'').trim().split(/\s+/).filter(Boolean));},
+    _raw:s};
+}
+function getEl(id){
+  if(!els[id])els[id]={id,classList:mkClassList(),style:{},dataset:{},innerHTML:'',textContent:'',
+    disabled:false,value:'',checked:false,onclick:null,children:[],
+    focus(){},querySelectorAll:()=>[],querySelector:()=>null,
+    appendChild(c){els[id].children.push(c);},removeEventListener(){},addEventListener(){}};
+  return els[id];
+}
+global.document={
+  getElementById:getEl,
+  querySelector:()=>null,
+  querySelectorAll:()=>[],
+  createElement:()=>{const b={classList:mkClassList(),style:{},dataset:{},innerHTML:'',textContent:'',
+    disabled:false,value:'',onclick:null,children:[],appendChild(c){this.children.push(c);}};return b;}
+};
+global.window={scrollTo(){},addEventListener(){}};
+global.location={hash:'',replace(){}};
+global.localStorage={getItem:()=>null,setItem(){},removeItem(){}};
+global.sessionStorage={getItem:()=>null,setItem(){},removeItem(){}};
+global.setTimeout=()=>0;
+global.speechSynthesis={getVoices:()=>[],speak(){},cancel(){},addEventListener(){}};
+global.SpeechSynthesisUtterance=function(t){this.text=t;};
+global.alert=()=>{};
+global.prompt=()=>null;
+global.confirm=()=>true;
+
+const loaded=new Function(m[1]+'\n;return {App};')();
+const App=loaded.App;
+
+const now=Date.now(),DAY=86400000;
+const storage={};
+storage['dict_users']=JSON.stringify([{id:'u_test',name:'测试',avatar:'👨',createdAt:now}]);
+global.localStorage.getItem=(k)=>storage[k]||null;
+global.localStorage.setItem=(k,v)=>{storage[k]=String(v);};
+global.localStorage.removeItem=(k)=>{delete storage[k];};
+App.currentUserId='u_test';
+App.mode='zh';
+App.cloudSyncReady=true;
+
+// 记录 startSession 的入参，不真正开课
+let lastSession=null;
+App.startSession=(words,source)=>{lastSession={words,source};};
+
+function clickModalBtn(label){
+  const foot=getEl('bm-modal-foot');
+  const btn=[...foot.children].reverse().find(b=>b.textContent===label);
+  assert.ok(btn,'modal button exists: '+label+' / got: '+foot.children.map(b=>b.textContent).join(','));
+  btn.onclick();
+}
+
+// ===== 场景 1：听写「全部」25 词（5 个已过关）>20 → 先询问 =====
+const words=[];
+for(let i=1;i<=25;i++)words.push({text:'词'+i,hint:''});
+const store={version:2,catalogVersions:{},deleted:[],zh:[{
+  id:'b_zh',name:'语文测试',source:'custom',
+  lessons:[{id:'l1',name:'第1课',words}],other:[],createdAt:now,updatedAt:now
+}],en:[]};
+storage[App.userKey('dict_word_banks')]=JSON.stringify(store);
+storage[App.userKey('dict_review')]=JSON.stringify({zh:[
+  {text:'复习甲',hint:'',streak:1,last:'2026-01-01',nextReview:now-DAY,addedAt:now-DAY*9},
+  {text:'复习乙',hint:'',streak:1,last:'2026-01-01',nextReview:now-DAY,addedAt:now-DAY*9},
+  {text:'复习丙',hint:'',streak:1,last:'2026-01-01',nextReview:now-DAY,addedAt:now-DAY*9}
+],en:[]});
+storage[App.userKey('dict_passed')]=JSON.stringify({});
+storage[App.userKey('dict_log')]=JSON.stringify([]);
+App.zhSettings={currentBankId:'b_zh',selectedLessonKeys:['bank::b_zh::l1'],dailyCount:0,dictOrder:'seq'};
+
+// 标记 5 个词已过关
+['词1','词2','词3','词4','词5'].forEach(t=>App.markWordPassed('zh',t));
+
+lastSession=null;
+const modalMask=getEl('bm-modal-mask');
+modalMask.classList.remove('show');
+App.beginDictation('');
+assert.ok(!lastSession,'全部模式 >20 词不应直接开课');
+assert.ok(modalMask.classList.contains('show'),'应弹出询问框');
+assert.ok(getEl('bm-modal-title').textContent.includes('混入复习词'),'弹窗标题: '+getEl('bm-modal-title').textContent);
+
+clickModalBtn('不混入');
+assert.ok(lastSession,'点不混入后应开课');
+assert.strictEqual(lastSession.words.length,20,'不混入：只出 25-5=20 个未过关词，实际 '+lastSession.words.length);
+assert.ok(!lastSession.words.some(w=>w.text.startsWith('复习')),'不混入：不应出现复习词');
+
+// ===== 场景 2：同一范围选「混入复习词」→ 20 + 3 个到期复习词 =====
+lastSession=null;
+modalMask.classList.remove('show');
+App.beginDictation('');
+assert.ok(modalMask.classList.contains('show'),'再次询问');
+clickModalBtn('混入复习词');
+assert.ok(lastSession,'点混入后应开课');
+assert.strictEqual(lastSession.words.length,23,'混入：20 + 3 个到期复习词，实际 '+lastSession.words.length);
+assert.ok(lastSession.words.filter(w=>w.text.startsWith('复习')).length===3,'含 3 个复习词');
+
+// ===== 场景 3：≤20 词不询问，直接按原逻辑混入 =====
+const small=[];
+for(let i=1;i<=12;i++)small.push({text:'小'+i,hint:''});
+store.zh[0].lessons[0].words=small;
+storage[App.userKey('dict_word_banks')]=JSON.stringify(store);
+lastSession=null;
+modalMask.classList.remove('show');
+App.beginDictation('');
+assert.ok(lastSession,'≤20 词应直接开课，不弹窗');
+assert.ok(!modalMask.classList.contains('show'),'≤20 词不应弹窗');
+assert.ok(lastSession.words.length>=12,'词数不小于范围内词数');
+
+// ===== 场景 4：复习「全部」>20 → 先询问；不混入则只出范围内词 =====
+App._bankReviewMode='auto';
+App._bankReviewCount='all';
+App._bankReviewOrder='seq';
+App._bankReviewScored=Array.from({length:22},(_,i)=>({w:{text:'复'+i,hint:''}}));
+lastSession=null;
+modalMask.classList.remove('show');
+App.startBankReviewFromModal();
+assert.ok(!lastSession,'复习全部 >20 词不应直接开课');
+assert.ok(modalMask.classList.contains('show'),'复习模式应弹询问框');
+assert.ok(getEl('bm-modal-title').textContent.includes('混入复习词'),'复习弹窗标题');
+clickModalBtn('不混入');
+assert.ok(lastSession,'复习不混入后应开课');
+assert.strictEqual(lastSession.words.length,22,'复习不混入：只出范围内 22 词，实际 '+lastSession.words.length);
+
+// ===== 场景 5：复习「全部」≤20 不询问 =====
+App._bankReviewScored=Array.from({length:15},(_,i)=>({w:{text:'少'+i,hint:''}}));
+lastSession=null;
+modalMask.classList.remove('show');
+App.startBankReviewFromModal();
+assert.ok(lastSession,'复习 ≤20 词应直接开课');
+assert.strictEqual(lastSession.words.length,18,'复习 ≤20 词：15 个范围内词 + 原逻辑混入的 3 个到期复习词，实际 '+lastSession.words.length);
+
+console.log('all-mode-mix-prompt.test.js PASS');
