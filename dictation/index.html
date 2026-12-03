@@ -5849,6 +5849,8 @@ const App={
           if(texts.length===1)list[dupIdx].hint = hint || list[dupIdx].hint;
           if(source)list[dupIdx].source = source;
           list[dupIdx].archived = false;
+          // 必须刷新修改时间：否则同步合并时旧的高 streak 版本会覆盖这次重置
+          list[dupIdx].updatedAt = now;
           // 保留原来的加入时间
           if(!list[dupIdx].addedAt)list[dupIdx].addedAt = now;
           reset++;

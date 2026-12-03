@@ -308,7 +308,12 @@ function mergeReviewService(oldR, newR){
       const old = map.get(k);
       if(!old){ map.set(k, w); return; }
       const oldS = Number(old.streak||0), newS = Number(w.streak||0);
-      if(newS > oldS || (newS === oldS && Number(w.updatedAt||0) >= Number(old.updatedAt||0))){
+      const oldU = Number(old.updatedAt||0), newU = Number(w.updatedAt||0);
+      // 先看修改时间：用户把已过关的词重新加入待复习（streak 3→0）时，
+      // 必须让更新的版本获胜，否则旧的高 streak 会把重置覆盖回去。
+      if(newU !== oldU){
+        map.set(k, newU > oldU ? Object.assign({}, old, w) : Object.assign({}, w, old));
+      } else if(newS > oldS){
         map.set(k, Object.assign({}, old, w));
       } else {
         map.set(k, Object.assign({}, w, old));
