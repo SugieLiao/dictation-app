@@ -4379,12 +4379,12 @@ const App={
       const totalAvailable=newWordPool.length;
       if(!totalAvailable){App.showToast('所选内容中没有词语');return;}
       const scopeName=scopeNames.length>3?scopeNames.slice(0,3).join('、')+'等':scopeNames.join('、');
-      // 全部模式且词数较多：先问是否混入复习词
+      // 全部模式且本次实际要听写的词数较多：先问是否混入复习词
       const scopeTotal=totalAvailable+passedCount;
-      if(this.dailyCount===0&&scopeTotal>20&&mixChoice===undefined){
+      if(this.dailyCount===0&&totalAvailable>20&&mixChoice===undefined){
         const mixN=this.calculateAllReviewCount(totalAvailable);
         this.bmOpenModal('是否混入复习词？',
-          `<div style="font-size:15px;line-height:1.6;color:var(--text);">本次「全部」共 <b>${scopeTotal}</b> 个词，其中 <b>${passedCount}</b> 个已过关。是否按 10:3 混入到期复习词（约 ${mixN} 个）？</div>`,
+          `<div style="font-size:15px;line-height:1.6;color:var(--text);">本次「全部」实际要听写 <b>${totalAvailable}</b> 个词（范围内共 ${scopeTotal} 个，其中 ${passedCount} 个已过关）。是否按 10:3 混入到期复习词（约 ${mixN} 个）？</div>`,
           [{label:'不混入',kind:'ghost',onClick:()=>this.beginDictation(lessonCoverage,'no')},
            {label:'混入复习词',kind:'primary',onClick:()=>this.beginDictation(lessonCoverage,'yes')}]);
         return;

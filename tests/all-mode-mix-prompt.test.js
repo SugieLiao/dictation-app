@@ -62,9 +62,9 @@ function clickModalBtn(label){
   btn.onclick();
 }
 
-// ===== 场景 1：听写「全部」25 词（5 个已过关）>20 → 先询问 =====
+// ===== 场景 1：听写「全部」30 词、5 个已过关 → 本次实际 25 词 >20 → 先询问 =====
 const words=[];
-for(let i=1;i<=25;i++)words.push({text:'词'+i,hint:''});
+for(let i=1;i<=30;i++)words.push({text:'词'+i,hint:''});
 const store={version:2,catalogVersions:{},deleted:[],zh:[{
   id:'b_zh',name:'语文测试',source:'custom',
   lessons:[{id:'l1',name:'第1课',words}],other:[],createdAt:now,updatedAt:now
@@ -86,26 +86,43 @@ lastSession=null;
 const modalMask=getEl('bm-modal-mask');
 modalMask.classList.remove('show');
 App.beginDictation('');
-assert.ok(!lastSession,'全部模式 >20 词不应直接开课');
+assert.ok(!lastSession,'本次实际 25 词 >20 不应直接开课');
 assert.ok(modalMask.classList.contains('show'),'应弹出询问框');
 assert.ok(getEl('bm-modal-title').textContent.includes('混入复习词'),'弹窗标题: '+getEl('bm-modal-title').textContent);
+assert.ok(getEl('bm-modal-body').innerHTML.includes('实际要听写 <b>25</b> 个词'),'弹窗应说明本次实际词数: '+getEl('bm-modal-body').innerHTML);
 
 clickModalBtn('不混入');
 assert.ok(lastSession,'点不混入后应开课');
-assert.strictEqual(lastSession.words.length,20,'不混入：只出 25-5=20 个未过关词，实际 '+lastSession.words.length);
+assert.strictEqual(lastSession.words.length,25,'不混入：只出 30-5=25 个未过关词，实际 '+lastSession.words.length);
 assert.ok(!lastSession.words.some(w=>w.text.startsWith('复习')),'不混入：不应出现复习词');
 
-// ===== 场景 2：同一范围选「混入复习词」→ 20 + 3 个到期复习词 =====
+// ===== 场景 2：同一范围选「混入复习词」→ 25 + 7 个到期复习词 =====
 lastSession=null;
 modalMask.classList.remove('show');
 App.beginDictation('');
 assert.ok(modalMask.classList.contains('show'),'再次询问');
 clickModalBtn('混入复习词');
 assert.ok(lastSession,'点混入后应开课');
-assert.strictEqual(lastSession.words.length,23,'混入：20 + 3 个到期复习词，实际 '+lastSession.words.length);
-assert.ok(lastSession.words.filter(w=>w.text.startsWith('复习')).length===3,'含 3 个复习词');
+const mixN=App.calculateAllReviewCount(25);
+// 复习池只有 3 个到期词，按比例要 8 个也只能给 3 个
+assert.strictEqual(lastSession.words.length,28,'混入：25 + 池中实际可用的 3 个复习词，实际 '+lastSession.words.length);
+assert.strictEqual(lastSession.words.filter(w=>w.text.startsWith('复习')).length,3,'含 3 个复习词（池上限）');
 
-// ===== 场景 3：≤20 词不询问，直接按原逻辑混入 =====
+// ===== 场景 3：36 词里 18 词已过关 → 本次实际只有 18 词 ≤20，不打扰 =====
+const words36=[];
+for(let i=1;i<=36;i++)words36.push({text:'课'+i,hint:''});
+store.zh[0].lessons[0].words=words36;
+storage[App.userKey('dict_word_banks')]=JSON.stringify(store);
+storage[App.userKey('dict_passed')]=JSON.stringify({});
+for(let i=1;i<=18;i++)App.markWordPassed('zh','课'+i);
+lastSession=null;
+modalMask.classList.remove('show');
+App.beginDictation('');
+assert.ok(lastSession,'实际 18 词 ≤20 应直接开课，不弹窗');
+assert.ok(!modalMask.classList.contains('show'),'实际 18 词不应弹窗');
+assert.strictEqual(lastSession.words.filter(w=>!w.text.startsWith('复习')).length,18,'本次未过关词 18 个，实际 '+(lastSession.words.filter(w=>!w.text.startsWith('复习')).length));
+
+// ===== 场景 3b：≤20 词不询问，直接开课 =====
 const small=[];
 for(let i=1;i<=12;i++)small.push({text:'小'+i,hint:''});
 store.zh[0].lessons[0].words=small;
