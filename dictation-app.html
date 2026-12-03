@@ -5845,7 +5845,8 @@ const App={
           // 已存在则重置状态（streak=0，重新开始复习）
           list[dupIdx].streak = 0;
           list[dupIdx].last = now;
-          list[dupIdx].nextReview = this.getNextReviewTs(0);
+          // 手动加入复习库的词立即到期，方便当天就能听写
+          list[dupIdx].nextReview = 0;
           if(texts.length===1)list[dupIdx].hint = hint || list[dupIdx].hint;
           if(source)list[dupIdx].source = source;
           list[dupIdx].archived = false;
@@ -5855,7 +5856,7 @@ const App={
           if(!list[dupIdx].addedAt)list[dupIdx].addedAt = now;
           reset++;
         } else {
-          list.push({ text: t, hint: texts.length===1?hint:'', source: source||undefined, streak: 0, last: now, nextReview: this.getNextReviewTs(0), addedAt: now, updatedAt: now });
+          list.push({ text: t, hint: texts.length===1?hint:'', source: source||undefined, streak: 0, last: now, nextReview: 0, addedAt: now, updatedAt: now });
           added++;
         }
       });
