@@ -4412,12 +4412,14 @@ const App={
           finalNewWords=newPool.slice(0,remain);
         }
       }
-      // 标记 fromReview
+      // 标记 fromReview（是否沿用复习库进度）与 mixedIn（是否真的被“混入复习词”抽进来）
+      // 注意：课文范围内的词只要在复习库里，fromReview 就是 true，但它并不属于“混入”，
+      // 不能据此显示「🔁复习」徽标，否则用户选了“不混入”也会看到复习标记。
       const reviewBank=this.getReviewBank();
       const reviewBankTexts=new Set((reviewBank[this.mode]||[]).map(w=>w.text));
       words=[
-        ...finalReviewWords.map(w=>({text:w.text,hint:w.hint||'',fromReview:true})),
-        ...finalNewWords.map(w=>({text:w.text,hint:w.hint||'',fromReview:reviewBankTexts.has(w.text)}))
+        ...finalReviewWords.map(w=>({text:w.text,hint:w.hint||'',fromReview:true,mixedIn:true})),
+        ...finalNewWords.map(w=>({text:w.text,hint:w.hint||'',fromReview:reviewBankTexts.has(w.text),mixedIn:false}))
       ];
       const bankNameStr=[...bankNames].join('、');
       source={type:'mixed',mode:this.mode,grade:scopeName,bankName:bankNameStr,bankId:'mixed',lessonIds:keys,lessonName:scopeName,lessonCoverage:this.dailyCount===0?'all':'partial',totalCount:totalAvailable,sessionCount:words.length,mixedReview:finalReviewWords.length>0,reviewCount:finalReviewWords.length};
@@ -4588,7 +4590,7 @@ const App={
       d.className='answer-review-item';
       d.dataset.idx=i;
       const hintHtml=w.hint?`<span class="w-hint">${w.hint}</span>`:'';
-      const reviewBadge=w.fromReview?'<span class="review-badge">🔁复习</span>':'';
+      const reviewBadge=w.mixedIn?'<span class="review-badge">🔁复习</span>':'';
       d.innerHTML=`
         <span class="w-idx">${i+1}.</span>
         <span class="chk"></span>
@@ -4912,7 +4914,7 @@ const App={
     if(!words.length){this.showToast(`${langLabel}复习库没有可听写的词`);return;}
     this.closeReviewDictModal();
     this.mode=mode;
-    this.startSession(words.map(w=>({text:w.text,hint:w.hint||'',fromReview:true})),{type:'review',mode:mode,grade:'复习库'});
+    this.startSession(words.map(w=>({text:w.text,hint:w.hint||'',fromReview:true,mixedIn:true})),{type:'review',mode:mode,grade:'复习库'});
   },
 
   // ===== 听写页复习（重听已掌握词）=====
@@ -5141,7 +5143,7 @@ const App={
     if(!items.length){this.showToast('没有可复习的词语');return;}
     if(this._bankReviewOrder==='shuffle')items=this.shuffleArray(items);
     this.closeBankReviewModal();
-    this.startSession(items.map(w=>({text:w.text,hint:w.hint||'',fromReview:true})),{type:'review',mode,grade:'复习',bankName:this._bankReviewScopeName,lessonName:''});
+    this.startSession(items.map(w=>({text:w.text,hint:w.hint||'',fromReview:true,mixedIn:true})),{type:'review',mode,grade:'复习',bankName:this._bankReviewScopeName,lessonName:''});
   },
 
   // ===== 复习库页面 =====
@@ -8187,10 +8189,10 @@ const App={
     if(!this.cloudSyncReady){App.showToast('正在同步云端数据，请稍候...');const checkTimer=setInterval(()=>{if(this.cloudSyncReady){clearInterval(checkTimer);this.ocrBeginDictation(reviewCount);}},500);return;}
     const selected=this.ocrWords.filter(w=>w.selected);
     this.mode=this.ocrLang;
-    let words=selected.map(w=>({text:w.text,hint:w.hint||'',fromReview:false}));
+    let words=selected.map(w=>({text:w.text,hint:w.hint||'',fromReview:false,mixedIn:false}));
     if(reviewCount>0){
       const reviewWords=this.pickReviewWords(this.ocrLang,reviewCount);
-      if(reviewWords.length>0)words=[...reviewWords.map(w=>({text:w.text,hint:w.hint||'',fromReview:true})),...words];
+      if(reviewWords.length>0)words=[...reviewWords.map(w=>({text:w.text,hint:w.hint||'',fromReview:true,mixedIn:true})),...words];
     }
     const cs=this.curSettings();
     if(cs.dictOrder==='shuffle')words=this.shuffleArray(words);

@@ -157,4 +157,33 @@ App.startBankReviewFromModal();
 assert.ok(lastSession,'复习 ≤20 词应直接开课');
 assert.strictEqual(lastSession.words.length,18,'复习 ≤20 词：15 个范围内词 + 原逻辑混入的 3 个到期复习词，实际 '+lastSession.words.length);
 
+// ===== 场景 6：课文范围内的词本身在复习库里（streak<3），选「不混入」时不能被标成复习词 =====
+// 真实案例：六单元复习里剩「栏杆」「金碧辉煌」+ 第21课共 24 个待听写词，这两个词在复习库中，
+// 用户选了不混入却看到「🔁复习」徽标 —— 徽标必须只表示“真的被混入”，不能用 fromReview 判断
+const words21=[];
+for(let i=1;i<=21;i++)words21.push({text:'课文'+i,hint:''});
+words21[0].text='栏杆';words21[1].text='金碧辉煌';
+store.zh[0].lessons[0].words=words21;
+storage[App.userKey('dict_word_banks')]=JSON.stringify(store);
+storage[App.userKey('dict_review')]=JSON.stringify({zh:[
+  {text:'栏杆',hint:'',streak:2,last:'2026-12-02',nextReview:now-DAY,addedAt:now-DAY*5},
+  {text:'金碧辉煌',hint:'',streak:2,last:'2026-11-30',nextReview:now-DAY,addedAt:now-DAY*7}
+],en:[]});
+storage[App.userKey('dict_passed')]=JSON.stringify({});
+App.zhSettings={currentBankId:'b_zh',selectedLessonKeys:['bank::b_zh::l1'],dailyCount:0,dictOrder:'seq'};
+lastSession=null;
+modalMask.classList.remove('show');
+App.beginDictation('');
+assert.ok(modalMask.classList.contains('show'),'21 词 >20 应弹窗');
+clickModalBtn('不混入');
+assert.ok(lastSession,'不混入后应开课');
+assert.strictEqual(lastSession.words.length,21,'不混入：范围 21 词全出，实际 '+lastSession.words.length);
+assert.strictEqual(lastSession.words.filter(w=>w.mixedIn).length,0,'不混入：没有任何词被标记为混入');
+const railWord=lastSession.words.find(w=>w.text==='栏杆');
+assert.ok(railWord,'课文词「栏杆」应在本次听写中');
+assert.strictEqual(railWord.fromReview,true,'课文词在复习库中：仍沿用复习库进度');
+assert.strictEqual(railWord.mixedIn,false,'课文词在复习库中：但不是混入词，不能显示🔁复习');
+// 静态校验：徽标只看 mixedIn
+assert.ok(/const reviewBadge=w\.mixedIn\?/.test(html),'复习徽标必须用 mixedIn 判断');
+
 console.log('all-mode-mix-prompt.test.js PASS');
