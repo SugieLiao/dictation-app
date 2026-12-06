@@ -199,7 +199,7 @@ function mergeBankStoresService(a, b){
       }
     }
   });
-  out.deleted = [...bankTomb.values(), ...wordTomb.values()];
+  const restoredWordTombKeys = new Set();
   for(const lang of ['zh','en']){
     const map = new Map();
     [...((b&&b[lang])||[]), ...((a&&a[lang])||[])].forEach(bank=>{
@@ -218,7 +218,15 @@ function mergeBankStoresService(a, b){
         const p = lang + '|' + String(bank.id||'') + '|' + (lessonId||'other') + '|';
         return (list||[]).filter(w=>{
           if(!w || !w.text) return false;
-          return !wordTomb.has(p + String(w.text).trim().toLocaleLowerCase());
+          const key = p + String(w.text).trim().toLocaleLowerCase();
+          const tomb = wordTomb.get(key);
+          if(!tomb) return true;
+          // 只有词本身的 updatedAt 晚于墓碑，才是显式重新录入；不能用课文时间，避免无关编辑复活旧词。
+          if(Number(w.updatedAt||0) > Number(tomb.ts||0)){
+            restoredWordTombKeys.add(key);
+            return true;
+          }
+          return false;
         });
       };
       bank.other = filterWords(bank.other, 'other');
@@ -229,6 +237,10 @@ function mergeBankStoresService(a, b){
       return bank;
     });
   }
+  out.deleted = [
+    ...bankTomb.values(),
+    ...[...wordTomb.entries()].filter(([key])=>!restoredWordTombKeys.has(key)).map(([,value])=>value)
+  ];
   dedupeSameNameBanksService(out);
   return out;
 }

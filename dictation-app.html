@@ -2606,9 +2606,13 @@ const App={
           // 切换到云端用户后必须用新 userId 重新拉取，否则会把空词库误上传。
           if(mergeResult&&mergeResult.switchedUser){
             const selectedUserData=await CloudSync.pull(true);
-            if(selectedUserData){
-              this.mergeCloudData(selectedUserData);
+            // 切换到云端用户后的二次拉取失败时，绝不能继续 push：
+            // 当前本地可能还是临时用户的空数据，继续上传会覆盖真实用户的数据。
+            if(!selectedUserData){
+              CloudSync.updateIndicator('error');
+              return;
             }
+            this.mergeCloudData(selectedUserData);
           }
         }
         // 云端合并完成后才允许新建教材词库，避免本地空缓存与云端旧词库形成同名副本。
@@ -3132,7 +3136,13 @@ const App={
   },
   _presetBankId(lang,name){return 'preset_'+this._legacyBankId(lang,name).replace('legacy_'+lang+'_','');},
   _normalizeBankWord(raw){
-    if(raw&&typeof raw==='object')return {text:String(raw.text||'').trim(),hint:String(raw.hint||'').trim()};
+    if(raw&&typeof raw==='object'){
+      const normalized={text:String(raw.text||'').trim(),hint:String(raw.hint||'').trim()};
+      const updatedAt=Number(raw.updatedAt);
+      // 显式重新录入的词带写入时间，用于同步时战胜云端旧删除墓碑；旧数据没有该字段则保持原删除语义。
+      if(Number.isFinite(updatedAt)&&updatedAt>0)normalized.updatedAt=updatedAt;
+      return normalized;
+    }
     const value=String(raw||''),colonIndex=value.search(/[：:]/);
     if(colonIndex>=0)return {text:value.slice(0,colonIndex).trim(),hint:value.slice(colonIndex+1).trim()};
     // 仅用于读取旧版内置词表和旧缓存；新输入中的“|”始终由 parseManualWords 当作词语分隔符。
@@ -3356,7 +3366,7 @@ const App={
         }
       }
     });
-    out.deleted=[...bankTomb.values(),...wordTomb.values()];
+    const restoredWordTombKeys=new Set();
     for(const lang of['zh','en']){
       const map=new Map();
       [...b[lang],...a[lang]].forEach(bank=>{
@@ -3375,7 +3385,15 @@ const App={
           return (list||[]).filter(w=>{
             const nw=this._normalizeBankWord(w);
             if(!nw.text)return false;
-            return !wordTomb.has(kp+String(nw.text).trim().toLocaleLowerCase());
+            const key=kp+String(nw.text).trim().toLocaleLowerCase(),tomb=wordTomb.get(key);
+            if(!tomb)return true;
+            // 只有“这个词本身”的写入时间晚于删除时间，才代表用户显式重新录入。
+            // 不能用课文 updatedAt，否则编辑同课其他词会误复活早已删除的词。
+            if(Number(nw.updatedAt||0)>Number(tomb.ts||0)){
+              restoredWordTombKeys.add(key);
+              return true;
+            }
+            return false;
           });
         };
         bank.other=filterWords(bank.other,'other');
@@ -3383,6 +3401,10 @@ const App={
         return bank;
       });
     }
+    out.deleted=[
+      ...bankTomb.values(),
+      ...[...wordTomb.entries()].filter(([key])=>!restoredWordTombKeys.has(key)).map(([,value])=>value)
+    ];
     return out;
   },
   // 同一词库 id 的两个版本：bank 级字段取 updatedAt 新者为主，旧版本缺失的课文/词按 id/名称/text 去重并入主版本（防止多端新增数据互相覆盖）
@@ -3448,13 +3470,14 @@ const App={
       if(lesson){target=lesson.words;lessonId=lesson.id;}
     }
     // 同一词语可以属于不同课文；这里只阻止目标课文内部重复。
+    const now=Date.now();
     const targetKeys=new Set(target.map(w=>this._normalizeBankWord(w).text.toLocaleLowerCase()));
     let added=0;
     words.map(w=>this._normalizeBankWord(w)).filter(w=>w.text).forEach(w=>{
       const key=w.text.toLocaleLowerCase();
-      if(!targetKeys.has(key)){target.push(w);targetKeys.add(key);added++;}
+      if(!targetKeys.has(key)){target.push({...w,updatedAt:now});targetKeys.add(key);added++;}
     });
-    const now=Date.now();bank.updatedAt=now;
+    bank.updatedAt=now;
     if(lessonId!=='other'){
       const lesson=bank.lessons.find(l=>l.id===lessonId);if(lesson)lesson.updatedAt=now;
     }
@@ -8155,7 +8178,7 @@ const App={
       }
     }
   },
-  _escHtml(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;},
+  _escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');},
 
   // ---- 复习词数量选择 ----
   ocrLoadReviewPref(){

@@ -5,7 +5,8 @@ const vm = require('vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'dictation-app.html'), 'utf8');
 const appStart = html.indexOf('const App={');
-const appEnd = html.indexOf('\n};\n\nApp.init();', appStart);
+const appEnd = html.indexOf('\n};\n\n/* ============ 云端同步模块', appStart);
+assert(appStart >= 0 && appEnd > appStart, '无法从页面中读取 App');
 const sandbox = {
   console, setTimeout, clearTimeout, setInterval, clearInterval,
   window: {},
@@ -54,7 +55,15 @@ assert.strictEqual(started.words.filter(w => !w.fromReview).length, 15);
 
 started = null;
 App.zhSettings.dailyCount = 0;
+let mixPromptShown = false;
+App.bmOpenModal = (title, body, buttons) => {
+  mixPromptShown = true;
+  const mixButton = buttons.find(button => button.label === '混入复习词');
+  assert(mixButton, '全部模式超过 20 词时应提供混入按钮');
+  mixButton.onClick();
+};
 App.beginDictation();
+assert(mixPromptShown, '全部模式超过 20 词时应先询问');
 assert.strictEqual(requestedReviewCounts.at(-1), 9);
 assert.strictEqual(started.words.length, 39);
 assert.strictEqual(started.words.filter(w => w.fromReview).length, 9);

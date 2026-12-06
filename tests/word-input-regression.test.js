@@ -8,7 +8,7 @@ assert(/\.ow-chip\{[^}]*touch-action:none;/.test(html), '词语拖动手势不�
 assert(html.includes('.ow-chip:hover:not(.selected){border-color:transparent;background:transparent;color:var(--text);}'));
 assert(html.includes(".ow-chip.merge-hover,.ow-chip.merge-active,.ow-chip.merge-pending{border-color:#d84315;background:#ff7a00;color:#fff;"), '拖动合并高亮应使用高对比样式并保留累计状态');
 assert(html.includes(".ow-chip.merge-hover::after,.ow-chip.merge-active::after,.ow-chip.merge-pending::after{content:'✓';"), '拖动合并高亮应显示勾选标记');
-assert(html.includes('☑️ 选择多个词语并调整课文'));
+assert(html.includes('☑️ 批量操作'));
 assert(/id="ocr-file-input"[^>]*capture="environment"/.test(html), '拍照入口应使用后置相机');
 assert(/id="ocr-gallery-input"[^>]*accept="image\/\*"(?![^>]*capture)/.test(html), '相册入口不应强制调用相机');
 assert(html.includes('ocrTriggerGallery(){document.getElementById(\'ocr-gallery-input\').click();}'));
@@ -22,7 +22,7 @@ assert(/\.merge-toast \.mt-btns\{[^}]*pointer-events:auto;/.test(html), '合并�
 assert(html.includes('window.visualViewport.addEventListener(\'resize\',handler);'), '编辑弹窗应跟随可视键盘区域');
 assert.strictEqual(html.includes('class="ow-edit"'), false, '识别结果不应再显示修改小按钮');
 const appStart = html.indexOf('const App={');
-const appEnd = html.indexOf('\n};\n\nApp.init();', appStart);
+const appEnd = html.indexOf('\n};\n\n/* ============ 云端同步模块', appStart);
 assert(appStart >= 0 && appEnd > appStart, '无法从页面中读取 App');
 
 const sandbox = {console, setTimeout, clearTimeout, Date, Math, JSON, Set, Map, PRESET: {zh: {}, en: {}}};
@@ -116,6 +116,7 @@ App.bankManagerBankId = bank.id;
 App.getWordBankStore = () => ({version: 2, zh: [bank], en: [], deleted: []});
 App.saveWordBankStore = () => {};
 App.renderBankManagerDetail = () => {};
+App.bmPrompt = (title, initialValue, placeholder, hint, onOk) => onOk(sandbox.prompt(title, initialValue));
 sandbox.prompt = () => '人山|人海 高山';
 App.editManagedWord('other', 0);
 assert.deepStrictEqual(Array.from(bank.other, word => word.text), ['人山', '人海', '高山']);
@@ -332,7 +333,7 @@ assert.strictEqual(html.includes("API_KEY:"), false);
 assert(html.includes("API_PATH:'/dictation/api/sync'"));
 assert(html.includes('const reconnected=await this.init();'));
 const cloudStart = html.indexOf('const CloudSync={');
-const cloudEnd = html.indexOf('\n};\n\nApp.init();', cloudStart);
+const cloudEnd = html.indexOf('\n};', cloudStart);
 assert(cloudStart >= 0 && cloudEnd > cloudStart, '无法从页面中读取 CloudSync');
 const CloudSync = vm.runInNewContext(
   html.slice(cloudStart, cloudEnd + 3) + '\nCloudSync;',

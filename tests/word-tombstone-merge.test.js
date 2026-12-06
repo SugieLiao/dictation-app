@@ -144,4 +144,27 @@ assert.strictEqual(dedupeStore.zh.length,1,'场景9：同名库应合并为一�
 assert.ok(!dedupeStore.zh[0].lessons[0].words.some(w=>w.text==='崇山峻岭'),'场景9：已删词不应从同名词库并回');
 console.log('场景9 PASS：同名词库合并尊重词级墓碑');
 
+// 场景10：本地重新添加时已清除墓碑，但云端仍保留旧墓碑——重新添加的词也必须存活
+const cloudWithOldTombs=JSON.parse(JSON.stringify(cloudStore));
+cloudWithOldTombs.deleted=JSON.parse(JSON.stringify(localStore.deleted));
+const reAddLater=JSON.parse(JSON.stringify(reAddStore));
+reAddLater.zh[0].updatedAt=now+1000;
+reAddLater.zh[0].lessons[0].updatedAt=now+1000;
+reAddLater.zh[0].lessons[0].words.forEach(w=>{if(w.text==='悄悄'||w.text==='勇气')w.updatedAt=now+1000;});
+const merged10=App.mergeWordBankStores(reAddLater,cloudWithOldTombs);
+assert.strictEqual(merged10.zh[0].lessons[0].words.length,26,'场景10：云端旧墓碑不应再过滤重新录入的词');
+assert.ok(!merged10.deleted.some(d=>d.text==='悄悄'||d.text==='勇气'),'场景10：已恢复词的云端旧墓碑应被移除');
+assert.strictEqual(merged10.deleted.filter(d=>d.bankId&&d.text).length,3,'场景10：其余 3 个删除墓碑仍应保留');
+const merged10Again=App.mergeWordBankStores(merged10,cloudWithOldTombs);
+assert.strictEqual(merged10Again.zh[0].lessons[0].words.length,26,'场景10：云端旧副本再次合并也不应删掉恢复词');
+console.log('场景10 PASS：云端旧墓碑不会过滤显式重新录入的词');
+
+// 场景11：只更新课文时间、没有重新写入该词时，旧词仍不得复活
+const unrelatedEdit=JSON.parse(JSON.stringify(localStore));
+unrelatedEdit.zh[0].updatedAt=now+2000;
+unrelatedEdit.zh[0].lessons[0].updatedAt=now+2000;
+const merged11=App.mergeWordBankStores(unrelatedEdit,cloudStore);
+assert.strictEqual(merged11.zh[0].lessons[0].words.length,24,'场景11：无关编辑不能复活已删词');
+console.log('场景11 PASS：只改课文时间不会误复活已删词');
+
 console.log('ALL PASS');

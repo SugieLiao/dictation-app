@@ -23,5 +23,27 @@ const {pathToFileURL}=require('url');
     assert.strictEqual(m2.deleted.filter(d=>d.bankId&&d.text).length,3,'二次合并仍应保留 3 条词级墓碑');
     for(const t of removed)assert.ok(!pick(m2).includes(t),'被删词不应复活: '+t);
     console.log('服务端词级墓碑合并 PASS');
+
+    // 本地重新添加会清除本地墓碑，但服务端 m1 仍留有旧墓碑；词级 updatedAt 必须让显式恢复生效
+    const restored=JSON.parse(JSON.stringify(incoming));
+    restored.deleted=restored.deleted.filter(d=>d.text!=='八');
+    restored.zh[0].updatedAt=now+1000;
+    restored.zh[0].lessons[0].updatedAt=now+1000;
+    restored.zh[0].lessons[0].words.push({text:'八',hint:'',updatedAt:now+1000});
+    const m3=mergeBankStoresService(m1,restored);
+    assert.strictEqual(pick(m3).length,8,'服务端旧墓碑不应过滤重新录入的词');
+    assert.ok(pick(m3).includes('八'),'重新录入的词应恢复');
+    assert.ok(!m3.deleted.some(d=>d.text==='八'),'恢复后应移除该词旧墓碑');
+    assert.strictEqual(m3.deleted.filter(d=>d.bankId&&d.text).length,2,'其余两个墓碑仍应保留');
+    const m4=mergeBankStoresService(m3,oldStore);
+    assert.strictEqual(pick(m4).length,8,'旧副本再次提交也不应删掉恢复词');
+
+    // 只有课文时间变新、词本身没有重新写入时，不允许已删词复活
+    const unrelated=JSON.parse(JSON.stringify(incoming));
+    unrelated.zh[0].updatedAt=now+2000;
+    unrelated.zh[0].lessons[0].updatedAt=now+2000;
+    const m5=mergeBankStoresService(oldStore,unrelated);
+    assert.strictEqual(pick(m5).length,7,'无关编辑不得复活已删词');
+    console.log('服务端重新录入与旧墓碑合并 PASS');
   }finally{try{fs.unlinkSync(tmp);}catch(e){}}
 })().catch(e=>{console.error(e);process.exit(1);});

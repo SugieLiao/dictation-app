@@ -7,7 +7,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'dictation-app.html'), '
 const appStart = html.indexOf('const App={');
 const appEnd = html.indexOf('\n};\n\n/* ============ 云端同步模块', appStart);
 const cloudStart = html.indexOf('const CloudSync={', appEnd);
-const cloudEnd = html.indexOf('\n};\n\nApp.init();', cloudStart);
+const cloudEnd = html.indexOf('\n};', cloudStart);
 assert(appStart >= 0 && appEnd > appStart && cloudStart > appEnd && cloudEnd > cloudStart, '无法读取同步模块');
 
 const storage = new Map();

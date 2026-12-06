@@ -5,7 +5,7 @@ const vm = require('vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'dictation-app.html'), 'utf8');
 const appStart = html.indexOf('const App={');
-const appEnd = html.indexOf('\n};\n\nApp.init();', appStart);
+const appEnd = html.indexOf('\n};\n\n/* ============ 云端同步模块', appStart);
 assert(appStart >= 0 && appEnd > appStart, '无法从页面中读取 App');
 
 const sandbox = {
