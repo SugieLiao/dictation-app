@@ -24,8 +24,11 @@ global.document={
   getElementById:getEl,
   querySelector:()=>null,
   querySelectorAll:()=>[],
-  createElement:()=>{const b={classList:mkClassList(),style:{},dataset:{},innerHTML:'',textContent:'',
-    disabled:false,value:'',onclick:null,children:[],appendChild(c){this.children.push(c);}};return b;}
+  createElement:()=>{const b={classList:mkClassList(),style:{},dataset:{},innerHTML:'',
+    disabled:false,value:'',onclick:null,children:[],appendChild(c){this.children.push(c);}};
+    let text='';
+    Object.defineProperty(b,'textContent',{get(){return text;},set(v){text=String(v);b.innerHTML=text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}});
+    return b;}
 };
 global.window={scrollTo(){},addEventListener(){}};
 global.location={hash:'',replace(){}};
@@ -90,6 +93,8 @@ assert.ok(!lastSession,'本次实际 25 词 >20 不应直接开课');
 assert.ok(modalMask.classList.contains('show'),'应弹出询问框');
 assert.ok(getEl('bm-modal-title').textContent.includes('混入复习词'),'弹窗标题: '+getEl('bm-modal-title').textContent);
 assert.ok(getEl('bm-modal-body').innerHTML.includes('实际要听写 <b>25</b> 个词'),'弹窗应说明本次实际词数: '+getEl('bm-modal-body').innerHTML);
+assert.ok(getEl('bm-modal-body').innerHTML.includes('语文测试·第1课'),'弹窗应列出选中的课文名: '+getEl('bm-modal-body').innerHTML);
+assert.ok(getEl('bm-modal-body').innerHTML.includes('30 词'),'弹窗应列出该课原始词数');
 
 clickModalBtn('不混入');
 assert.ok(lastSession,'点不混入后应开课');
@@ -133,6 +138,27 @@ App.beginDictation('');
 assert.ok(lastSession,'≤20 词应直接开课，不弹窗');
 assert.ok(!modalMask.classList.contains('show'),'≤20 词不应弹窗');
 assert.ok(lastSession.words.length>=12,'词数不小于范围内词数');
+
+// ===== 场景 3c：同时选中两课时，弹窗必须分别列出课文名和原始词数 =====
+store.zh[0].lessons=[
+  {id:'l1',name:'六单元复习',words:Array.from({length:12},(_,i)=>({text:'六单元'+i,hint:''}))},
+  {id:'l2',name:'第21课',words:Array.from({length:11},(_,i)=>({text:'二十一课'+i,hint:''}))}
+];
+storage[App.userKey('dict_word_banks')]=JSON.stringify(store);
+storage[App.userKey('dict_passed')]=JSON.stringify({});
+App.zhSettings={currentBankId:'b_zh',selectedLessonKeys:['bank::b_zh::l1','bank::b_zh::l2'],dailyCount:0,dictOrder:'seq'};
+lastSession=null;
+modalMask.classList.remove('show');
+App.beginDictation('');
+assert.ok(modalMask.classList.contains('show'),'两课合计 23 词应弹窗');
+const multiScopeHtml=getEl('bm-modal-body').innerHTML;
+assert.ok(multiScopeHtml.includes('实际要听写 <b>23</b> 个词'),'两课应显示去重后的实际词数');
+assert.ok(multiScopeHtml.includes('语文测试·六单元复习'),'应列出六单元复习');
+assert.ok(multiScopeHtml.includes('语文测试·第21课'),'应列出第21课');
+assert.ok(multiScopeHtml.includes('12 词')&&multiScopeHtml.includes('11 词'),'应分别显示两课原始词数');
+clickModalBtn('不混入');
+assert.ok(lastSession,'两课不混入后应开课');
+assert.strictEqual(lastSession.words.length,23,'两课不混入：只出 23 个范围内词');
 
 // ===== 场景 4：复习「全部」>20 → 先询问；不混入则只出范围内词 =====
 App._bankReviewMode='auto';

@@ -4352,6 +4352,7 @@ const App={
       const keys=this.curSettings().selectedLessonKeys;
       let newWordPool=[];
       const scopeNames=[];
+      const scopeDetails=[];
       const bankNames=new Set();
       keys.forEach(key=>{
         const parsed=this._parseLessonKey(key);
@@ -4360,9 +4361,12 @@ const App={
           if(bank){
             bankNames.add(bank.name);
             const lesson=(bank.lessons||[]).find(l=>l.id===parsed.lessonId);
-            if(lesson)scopeNames.push(bank.name+'·'+lesson.name);
-            else if(parsed.lessonId==='other')scopeNames.push(bank.name+'·其他');
             const ws=(bank.lessons||[]).length?this.getBankScopeWords(bank,parsed.lessonId):this.getBankAllWords(bank);
+            const scopeLabel=lesson?bank.name+'·'+lesson.name:(parsed.lessonId==='other'?bank.name+'·其他':'');
+            if(scopeLabel){
+              scopeNames.push(scopeLabel);
+              scopeDetails.push({name:scopeLabel,count:ws.length});
+            }
             newWordPool=newWordPool.concat(ws);
           }
         }
@@ -4383,8 +4387,16 @@ const App={
       const scopeTotal=totalAvailable+passedCount;
       if(this.dailyCount===0&&totalAvailable>20&&mixChoice===undefined){
         const mixN=this.calculateAllReviewCount(totalAvailable);
+        const scopeListHtml=scopeDetails.map((item,i)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:14px;"><span>${i+1}. ${this._escHtml(item.name)}</span><span style="flex:none;color:var(--muted);">${item.count} 词</span></div>`).join('');
         this.bmOpenModal('是否混入复习词？',
-          `<div style="font-size:15px;line-height:1.6;color:var(--text);">本次「全部」实际要听写 <b>${totalAvailable}</b> 个词（范围内共 ${scopeTotal} 个，其中 ${passedCount} 个已过关）。是否按 10:3 混入到期复习词（约 ${mixN} 个）？</div>`,
+          `<div style="font-size:15px;line-height:1.6;color:var(--text);">
+            <div>本次「全部」实际要听写 <b>${totalAvailable}</b> 个词（去重后共 ${scopeTotal} 个，其中 ${passedCount} 个已过关）。</div>
+            <div style="margin:10px 0 12px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);">
+              <div style="font-size:13px;font-weight:600;margin-bottom:4px;">本次选中的课文</div>
+              <div style="max-height:180px;overflow:auto;">${scopeListHtml}</div>
+            </div>
+            <div>是否按 10:3 混入到期复习词（约 ${mixN} 个）？</div>
+          </div>`,
           [{label:'不混入',kind:'ghost',onClick:()=>this.beginDictation(lessonCoverage,'no')},
            {label:'混入复习词',kind:'primary',onClick:()=>this.beginDictation(lessonCoverage,'yes')}]);
         return;
