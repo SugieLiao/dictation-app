@@ -2991,6 +2991,19 @@ const App={
     CloudSync.pushDebounced();
   },
 
+  // 朗读设置折叠面板：展开时同步刷新语音列表，收起不影响当前设置
+  toggleReadingSettings(){
+    const card=document.getElementById('reading-settings-card');
+    const body=document.getElementById('reading-settings-body');
+    const arrow=document.getElementById('rs-arrow');
+    if(!body)return;
+    const open=body.style.display==='none'||!body.style.display;
+    body.style.display=open?'block':'none';
+    if(arrow)arrow.textContent=open?'▾':'▸';
+    if(card&&card.classList)card.classList.toggle('card-collapsed',!open);
+    if(open)this.initVoicePicker();
+  },
+
   // 语音库选择器：渲染当前 langPageMode 的语言对应语音，并绑定到该语言的 settings
   initVoicePicker(isRefresh=false){
     const lang=this.langPageMode;
