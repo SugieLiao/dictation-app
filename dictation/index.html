@@ -855,6 +855,11 @@
   .lesson-multi-item.selected{border-color:var(--primary);background:#fff4ec;color:var(--primary-dark);font-weight:500;}
   .lesson-multi-item input[type="checkbox"]{width:15px;height:15px;accent-color:var(--primary);cursor:pointer;}
   .lesson-multi-item .lm-count{font-size:11px;color:var(--muted);margin-left:2px;}
+  .selected-lesson-summary{margin:0 0 8px;padding:8px 10px;border:1px solid #ffd1ad;background:#fff4ec;border-radius:9px;}
+  .selected-lesson-summary-title{font-size:12px;font-weight:700;color:var(--primary-dark);margin-bottom:6px;}
+  .selected-lesson-summary-list{display:flex;flex-wrap:wrap;gap:5px;}
+  .selected-lesson-summary-item{display:flex;align-items:center;gap:4px;padding:4px 8px;background:var(--card);border:1px solid #ffd8ba;border-radius:7px;font-size:12px;color:var(--text);}
+  .selected-lesson-summary-item .sl-count{font-size:11px;color:var(--muted);}
   .bm-scope-row{display:none;margin-top:10px;padding:11px 12px;background:#fff8f1;border:1px solid #ffe0c5;border-radius:11px;}
   .bm-scope-row.show{display:block;}
   .bm-scope-row label{font-size:13px;font-weight:600;display:block;margin-bottom:6px;}
@@ -1123,6 +1128,7 @@
             <button class="btn btn-ghost" style="padding:3px 10px;font-size:12px;white-space:nowrap;" onclick="App.toggleAllLessons(false)">全不选</button>
           </div>
         </div>
+        <div id="lang-selected-lessons" class="selected-lesson-summary" style="display:none;"></div>
         <div id="lang-lesson-multi" class="lesson-multi-list"></div>
         <div class="bm-all-note" id="lang-lesson-note"></div>
       </div>
@@ -4139,18 +4145,51 @@ const App={
     const parts=key.split('::');
     return {type:'bank',bankId:parts[1],lessonId:parts[2]};
   },
+  getSelectedLessonEntries(){
+    const settings=this.curSettings();
+    const keys=Array.isArray(settings.selectedLessonKeys)?settings.selectedLessonKeys:[];
+    return keys.map(key=>{
+      if(typeof key!=='string')return null;
+      const parsed=this._parseLessonKey(key);
+      if(parsed.type!=='bank')return null;
+      const bank=this.findManagedBank(this.langPageMode,parsed.bankId);
+      if(!bank)return null;
+      if(parsed.lessonId==='other'){
+        const words=bank.other||[];
+        if(!words.length)return null;
+        return {key,bankId:bank.id,bankName:bank.name||'',name:'其他',count:words.length};
+      }
+      const lesson=(bank.lessons||[]).find(item=>item.id===parsed.lessonId);
+      if(!lesson)return null;
+      return {key,bankId:bank.id,bankName:bank.name||'',name:lesson.name,count:(lesson.words||[]).length};
+    }).filter(Boolean);
+  },
+  renderSelectedLessonsSummary(){
+    if(typeof document==='undefined'||!document.getElementById)return;
+    const summary=document.getElementById('lang-selected-lessons');
+    if(!summary)return;
+    const entries=this.getSelectedLessonEntries();
+    if(!entries.length){summary.style.display='none';summary.innerHTML='';return;}
+    const total=entries.reduce((sum,item)=>sum+item.count,0);
+    const showBank=new Set(entries.map(item=>item.bankId)).size>1;
+    const items=entries.map(item=>'<div class="selected-lesson-summary-item"><span>'+this._escHtml((showBank?item.bankName+' · ':'')+item.name)+'</span><span class="sl-count">'+item.count+'词</span></div>').join('');
+    summary.innerHTML='<div class="selected-lesson-summary-title"><span>✅ 已选 <b>'+entries.length+'</b> 篇课文 · 共 <b>'+total+'</b> 词</span></div><div class="selected-lesson-summary-list">'+items+'</div>';
+    summary.style.display='block';
+  },
   renderLangLessonSelector(){
     if(typeof document==="undefined"||!document.getElementById)return;
     const row=document.getElementById('lang-lesson-row'),list=document.getElementById('lang-lesson-multi'),label=document.getElementById('lang-lesson-label');
+    const selectedSummary=document.getElementById('lang-selected-lessons');
     if(!row||!list)return;
     const settings=this.curSettings();
     if(!settings.selectedLessonKeys||!Array.isArray(settings.selectedLessonKeys))settings.selectedLessonKeys=[];
     const mode=this.langPageMode;
     const currentBankId=settings.currentBankId||'';
-    if(!currentBankId){row.style.display='none';return;}
+    if(!currentBankId){row.style.display='none';if(selectedSummary)selectedSummary.style.display='none';return;}
     row.style.display='block';
     list.innerHTML='';
     if(currentBankId==='__review__'){
+      if(selectedSummary)selectedSummary.style.display='none';
       const btns=document.getElementById('lang-lesson-btns');
       if(btns)btns.style.display='none';
       if(label)label.textContent='复习库（特殊词库）';
@@ -4217,6 +4256,7 @@ const App={
       newLessonBtn.onclick=()=>this.showCreateLessonModal();
       list.appendChild(newLessonBtn);
     }
+    this.renderSelectedLessonsSummary();
   },
 
   toggleLessonKey(key){
